@@ -1,0 +1,59 @@
+{{- include "chart.assertLoadbalancingGatewayWhenInternal" . }}
+{{- include "chart.assertServiceWhenInternalLoadbalancing" . }}
+{{- if eq (include "chart.loadbalancingInternalAny" .) "true" }}
+{{- $hcp := fromJson (include "chart.healthCheckPolicyContextJSON" .) -}}
+{{- include "chart.assertInternalHealthCheckEffective" (list . $hcp) }}
+{{- if $hcp.emitHttp }}
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: {{ include "chart.healthCheckPolicyNameHttp" . }}
+  namespace: {{ include "chart.namespace" . }}
+  labels:
+    {{- include "chart.labels" . | trim | nindent 4 }}
+spec:
+  targetRef:
+    group: ""
+    kind: Service
+    name: {{ include "chart.fullnameHttp" . }}
+  default:
+    checkIntervalSec: {{ $hcp.httpInterval }}
+    timeoutSec: {{ $hcp.httpTimeout }}
+    healthyThreshold: {{ $hcp.httpHealthy }}
+    unhealthyThreshold: {{ $hcp.httpUnhealthy }}
+    config:
+      type: HTTP
+      httpHealthCheck:
+        port: {{ $hcp.httpCheckPort }}
+        requestPath: {{ $hcp.httpPath | quote }}
+{{- end }}
+{{- if and $hcp.emitHttp $hcp.emitGrpc }}
+---
+{{- end }}
+{{- if $hcp.emitGrpc }}
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: {{ include "chart.healthCheckPolicyNameGrpc" . }}
+  namespace: {{ include "chart.namespace" . }}
+  labels:
+    {{- include "chart.labels" . | trim | nindent 4 }}
+spec:
+  targetRef:
+    group: ""
+    kind: Service
+    name: {{ include "chart.fullnameGrpc" . }}
+  default:
+    checkIntervalSec: {{ $hcp.grpcInterval }}
+    timeoutSec: {{ $hcp.grpcTimeout }}
+    healthyThreshold: {{ $hcp.grpcHealthy }}
+    unhealthyThreshold: {{ $hcp.grpcUnhealthy }}
+    config:
+      type: GRPC
+      grpcHealthCheck:
+        port: {{ $hcp.grpcCheckPort }}
+{{- if $hcp.grpcServiceNameEmit }}
+        grpcServiceName: {{ $hcp.grpcServiceName | quote }}
+{{- end }}
+{{- end }}
+{{- end }}

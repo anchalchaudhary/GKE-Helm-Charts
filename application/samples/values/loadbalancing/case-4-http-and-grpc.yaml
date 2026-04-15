@@ -1,0 +1,22 @@
+# Case 6: HTTP + gRPC — enable separate HealthCheckPolicies with flat keys.
+# Merge after values.main.yaml + your app base (e.g. values.sample.yaml).
+loadbalancing.internal.http.enabled: true
+loadbalancing.internal.grpc.enabled: true
+loadbalancing.gateway.name: my-gateway
+loadbalancing.gateway.namespace: gateway-system
+loadbalancing.internal.http.healthCheck.path: /ready
+# loadbalancing.internal.grpc.healthCheck.grpcServiceName: my.package.Service
+ports:
+  - port: 8000
+    type: http
+    primary: true
+    lb:
+      listenerName: http
+      hostnames:
+        - app.example.com
+  - port: 50051
+    type: grpc
+    lb:
+      listenerName: grpc
+      hostnames:
+        - app.example.com

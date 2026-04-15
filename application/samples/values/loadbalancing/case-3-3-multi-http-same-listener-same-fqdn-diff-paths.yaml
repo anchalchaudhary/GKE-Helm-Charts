@@ -1,0 +1,20 @@
+# Case 3: 2 HTTP ports, same listener & FQDN, different paths — 1 HTTPRoute.
+# Merge after values.main.yaml + your app base (e.g. values.sample.yaml).
+loadbalancing.internal.http.enabled: true
+loadbalancing.gateway.name: my-gateway
+loadbalancing.gateway.namespace: gateway-system
+loadbalancing.internal.http.healthCheck.path: /ready
+loadbalancing.internal.http.hostname: app1.example.com
+ports:
+  - port: 8000
+    type: http
+    lb:
+      listenerName: http
+    primary: true
+  - port: 8001
+    type: http
+    lb:
+      listenerName: http
+      path:
+        type: PathPrefix
+        value: /api

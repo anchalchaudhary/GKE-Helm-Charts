@@ -1,0 +1,138 @@
+---
+# Source: application-chart/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: myorg-prd-mylob-mum-api-myservice
+  namespace: default
+  labels:
+    helm.sh/chart: "application-chart-0.1.0"
+    app.kubernetes.io/name: "myservice"
+    app.kubernetes.io/instance: "my-service"
+    app.kubernetes.io/version: "my-service-release-1"
+    app.kubernetes.io/managed-by: "Helm"
+    myorg/deployer.id: "22"
+    myorg/deployer.space: "devops-myorg"
+    myorg/deployer.environment: "gke"
+    myorg/deployer.project: "My-Project"
+    myorg/lob: "mylob"
+    myorg/pod: "devx"
+    myorg/gitrepo: "My-Project"
+  annotations:
+    iam.gke.io/gcp-service-account: "test"
+    test: test1
+---
+# Source: application-chart/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myorg-prd-mylob-mum-api-myservice-22
+  namespace: default
+  labels:
+    helm.sh/chart: "application-chart-0.1.0"
+    app.kubernetes.io/name: "myservice"
+    app.kubernetes.io/instance: "my-service"
+    app.kubernetes.io/version: "my-service-release-1"
+    app.kubernetes.io/managed-by: "Helm"
+    myorg/deployer.id: "22"
+    myorg/deployer.space: "devops-myorg"
+    myorg/deployer.environment: "gke"
+    myorg/deployer.project: "My-Project"
+    myorg/lob: "mylob"
+    myorg/pod: "devx"
+    myorg/gitrepo: "My-Project"
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: "myservice"
+      app.kubernetes.io/instance: "my-service"
+      myorg/deployer.id: "22"
+  template:
+    metadata:
+      labels:
+        helm.sh/chart: "application-chart-0.1.0"
+        app.kubernetes.io/name: "myservice"
+        app.kubernetes.io/instance: "my-service"
+        app.kubernetes.io/version: "my-service-release-1"
+        app.kubernetes.io/managed-by: "Helm"
+        myorg/deployer.id: "22"
+        myorg/deployer.space: "devops-myorg"
+        myorg/deployer.environment: "gke"
+        myorg/deployer.project: "My-Project"
+        myorg/lob: "mylob"
+        myorg/pod: "devx"
+        myorg/gitrepo: "My-Project"
+    spec:
+      serviceAccountName: myorg-prd-mylob-mum-api-myservice
+      containers:
+        - name: myservice
+          image: "my-service:release-1"
+          imagePullPolicy: "IfNotPresent"
+          startupProbe:
+            httpGet:
+              path: "/"
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: "/"
+              port: 80
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: "/"
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          env:
+            - name: GCP_REGION
+              value: asia-south1
+---
+# Source: application-chart/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: myorg-prd-mylob-mum-api-myservice-22
+  namespace: default
+  labels:
+    helm.sh/chart: "application-chart-0.1.0"
+    app.kubernetes.io/name: "myservice"
+    app.kubernetes.io/instance: "my-service"
+    app.kubernetes.io/version: "my-service-release-1"
+    app.kubernetes.io/managed-by: "Helm"
+    myorg/deployer.id: "22"
+    myorg/deployer.space: "devops-myorg"
+    myorg/deployer.environment: "gke"
+    myorg/deployer.project: "My-Project"
+    myorg/lob: "mylob"
+    myorg/pod: "devx"
+    myorg/gitrepo: "My-Project"
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: myorg-prd-mylob-mum-api-myservice-22
+  minReplicas: 1
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

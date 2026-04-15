@@ -1,0 +1,14 @@
+# Case: Pod and container securityContext (when needed)
+# Usage: helm template myapp chart -f chart/values.main.yaml -f samples/values/values.sample.yaml -f samples/values/misc/values-case-1-pod-security.yaml
+# Used by chart/tests/deployment_pod_security_test.yaml
+#
+podSpec.securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop: [ALL]

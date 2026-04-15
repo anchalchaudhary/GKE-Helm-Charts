@@ -1,0 +1,118 @@
+# Gateway chart - override any value via this file or --set key=val
+# =============================================================================
+# QUICK START - Use this file to override the default values.
+# This is only a sample file to get you started.
+# Most apps only need to change:
+#   applicationName, imageTag, port, health.*Path, cpu, memory, replicas (or scaling)
+# =============================================================================
+
+# =============================================================================
+# APP IDENTITY
+# =============================================================================
+# applicationName: Your app name. Rendered in resource names/labels with hyphens and underscores removed (e.g. application-name → applicationname).
+#          Use lowercase with hyphens (e.g. my-backend-api).
+applicationName: application-name
+
+# deployer.taskId, deployer.space, deployer.environment, deployer.project, gitrepo, lob, pod: Organizational labels for grouping
+# and filtering apps (e.g. by team, project, environment). Used in Kubernetes
+# labels. These are only for reference and will be overridden by the Deployer deployment.
+deployer.taskId: deployer.task-id
+deployer.space: deployer.space
+deployer.environment: deployer.environment
+deployer.project: deployer.project
+gitrepo: github-repo
+lob: lob
+pod: pod
+env: prd
+extraLabels: {}
+
+# =============================================================================
+# IMAGE
+# =============================================================================
+# imageTag: name:tag — tag must match release*-<number> (e.g. application-name:release-1).
+imageTag: application-name:release-1
+
+# =============================================================================
+# REPLICAS & PORT
+# =============================================================================
+# replicas: How many copies of your app to run. Ignored when scaling.on is true.
+replicas: 1
+
+# ports: The ports your app listens on inside the container.
+#       Prefer type: http | grpc (names default to <type>-<port>); or set name: grpc for gRPC.
+ports:
+  - port: 80
+    protocol: TCP
+    type: http
+    primary: true
+
+# =============================================================================
+# CPU & MEMORY
+# =============================================================================
+# cpu: How much CPU each pod gets. 500m = half a core, 1 = one full core.
+# memory: How much RAM each pod gets. 512Mi = 512 MB, 1Gi = 1 GB.
+
+cpu: 500m
+memory: 512Mi
+
+# =============================================================================
+# AUTO-SCALING
+# =============================================================================
+# scaling.enabled: true = scale up/down based on load; false = use fixed replicas.
+# scaling.min/max: Min and max number of pods when scaling is on.
+# scaling.targetCPU/targetMemory: Basic flat scaling on CPU/memory % utilization.
+# scaling.metrics: Full autoscaling/v2 metrics YAML for complex cases (Object, External, ContainerResource, etc).
+# scaling.behavior: Optional scaleUp/scaleDown policies (stabilizationWindowSeconds, policies).
+scaling.enabled: true
+scaling.min: 1
+scaling.max: 10
+scaling.targetCPU: 70
+scaling.targetMemory: null
+
+# =============================================================================
+# HEALTH CHECK ENDPOINTS
+# =============================================================================
+# Your app must expose HTTP endpoints that return 200 when healthy.
+# Kubernetes calls these to know when to send traffic and when to restart.
+#
+# Common paths: /health, /ready, /live, /actuator/health (Spring Boot)
+# enable required probes with probe.startup.enabled, probe.liveness.enabled, probe.readiness.enabled
+# set path, initialDelaySeconds, periodSeconds, timeoutSeconds, failureThreshold as needed
+# probe.*.initialDelaySeconds: time to wait before starting the first probe
+# probe.*.periodSeconds: how often to probe
+# probe.*.timeoutSeconds: how long to wait for a probe to complete
+# probe.*.failureThreshold: how many failures to allow before considering the probe failed
+
+probe.startup.enabled: true
+probe.startup.path: /startup
+
+probe.liveness.enabled: true
+probe.liveness.path: /liveness
+
+probe.readiness.enabled: true
+probe.readiness.path: /readiness
+
+# =============================================================================
+# ENV VARS & FILES
+# =============================================================================
+# appEnv: Environment variables for your app. Example:
+#   - name: LOG_LEVEL
+#     value: "info"
+# volumes, volumeMounts: Mount config files or secrets into the container.
+#                       Usually configured when you need extra config.
+appEnv:
+  - name: LOG_LEVEL
+    value: "info"
+extraVolumes: []
+extraVolumeMounts: []
+
+# =============================================================================
+# SERVICE ACCOUNT
+# =============================================================================
+# create: true = create ServiceAccount named applicationName.
+# create: false = use existing SA; set name (required, e.g. shared-sa).
+# gcpServiceAccount: For GKE Workload Identity – GCP service account email.
+serviceAccount.create: true
+serviceAccount.name: null # Only used when create is false
+serviceAccount.annotations: {}
+serviceAccount.gcpServiceAccount: null

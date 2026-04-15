@@ -1,0 +1,613 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/GKE-Helm-Charts/application/chart/values.schema.json",
+  "title": "application-chart Helm values",
+  "description": "Schema for application-chart values. Keys use dotted notation to match values.main.yaml.",
+  "type": "object",
+  "required": [
+    "applicationName",
+    "org",
+    "env",
+    "region",
+    "componentType",
+    "deployer.taskId",
+    "deployer.space",
+    "deployer.environment",
+    "deployer.project",
+    "gitrepo",
+    "lob",
+    "pod",
+    "imageTag",
+    "cpu",
+    "memory"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "org": { "type": "string", "minLength": 1, "description": "Required. Used in resource names and labels." },
+    "env": { "type": "string", "minLength": 1, "description": "Required. Used in resource names and labels." },
+    "region": { "type": "string", "minLength": 1, "description": "Required. Used in resource names and labels." },
+    "componentType": { "type": "string", "minLength": 1, "description": "Required. Used in resource names and labels." },
+    "applicationName": { "type": "string", "minLength": 5, "description": "Required. Used in resource names and labels; hyphens and underscores are removed in rendered names (e.g. my-service.→ myservice.)" },
+    "deployer.taskId": { "type": "string", "minLength": 2, "description": "Required. Used in resource names and labels." },
+    "deployer.space": { "type": "string", "minLength": 5, "description": "Required. Used in resource names and labels." },
+    "deployer.environment": { "type": "string", "minLength": 1, "description": "Required. Used in resource names and labels." },
+    "deployer.project": { "type": "string", "minLength": 5, "description": "Required. Used in resource names and labels." },
+    "gitrepo": { "type": "string", "minLength": 5, "description": "Required. Used in resource names and labels." },
+    "lob": { "type": "string", "minLength": 1, "description": "Required. Used in resource names and labels." },
+    "pod": { "type": "string", "minLength": 1, "description": "Required. Used in resource names and labels." },
+    "extraLabels": { "type": "object", "additionalProperties": true },
+    "imageTag": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 100,
+      "description": "Image reference name:tag. Tag must start with \"release\" and end with -<digits> (e.g. my-app:release-xyz-123). Single colon between name and tag; use a different pattern if you need host:port/repo style.",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._/-]*:release.*-\\d+$"
+    },
+    "imagePullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] },
+    "container.command": {
+      "type": ["array", "null"],
+      "description": "Optional. Non-empty list sets the container command (overrides image ENTRYPOINT).",
+      "items": { "type": "string" }
+    },
+    "container.args": {
+      "type": ["array", "null"],
+      "description": "Optional. Non-empty list sets container args (overrides image CMD).",
+      "items": { "type": "string" }
+    },
+    "replicas": { "type": "integer", "minimum": 0 },
+    "ports": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["port"],
+        "additionalProperties": true,
+        "properties": {
+          "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "protocol": { "type": "string", "default": "TCP" },
+          "primary": { "type": "boolean", "description": "Exactly one ports[] entry must be true when ports is non-empty" },
+          "name": { "type": "string", "description": "Port name; overrides derived name from type" },
+          "type": { "type": "string", "description": "When set without name, port name is <type>-<port> (e.g. http-80, grpc-50051)" },
+          "lb": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Gateway API: listenerName, hostnames, path, routes[]. Optional name/namespace = parent Gateway ref (override loadbalancing.gateway.*)."
+          }
+        }
+      }
+    },
+    "loadbalancing.gateway.name": { "type": "string" },
+    "loadbalancing.gateway.namespace": { "type": ["string", "null"] },
+    "loadbalancing.internal.http.enabled": { "type": "boolean" },
+    "loadbalancing.internal.http.hostname": { "type": ["string", "null"] },
+    "loadbalancing.internal.http.listenerName": { "type": "string" },
+    "loadbalancing.internal.http.extrahostsnames": { "type": "array", "items": { "type": "string" } },
+    "loadbalancing.internal.http.healthCheck.checkIntervalSec": { "type": ["integer", "null"] },
+    "loadbalancing.internal.http.healthCheck.timeoutSec": { "type": ["integer", "null"] },
+    "loadbalancing.internal.http.healthCheck.healthyThreshold": { "type": ["integer", "null"] },
+    "loadbalancing.internal.http.healthCheck.unhealthyThreshold": { "type": ["integer", "null"] },
+    "loadbalancing.internal.http.healthCheck.port": { "type": ["integer", "null"] },
+    "loadbalancing.internal.http.healthCheck.path": { "type": ["string", "null"] },
+    "loadbalancing.internal.grpc.enabled": { "type": "boolean" },
+    "loadbalancing.internal.grpc.hostname": { "type": ["string", "null"] },
+    "loadbalancing.internal.grpc.listenerName": { "type": "string" },
+    "loadbalancing.internal.grpc.extrahostsnames": { "type": "array", "items": { "type": "string" } },
+    "loadbalancing.internal.grpc.healthCheck.checkIntervalSec": { "type": ["integer", "null"] },
+    "loadbalancing.internal.grpc.healthCheck.timeoutSec": { "type": ["integer", "null"] },
+    "loadbalancing.internal.grpc.healthCheck.healthyThreshold": { "type": ["integer", "null"] },
+    "loadbalancing.internal.grpc.healthCheck.unhealthyThreshold": { "type": ["integer", "null"] },
+    "loadbalancing.internal.grpc.healthCheck.port": { "type": ["integer", "null"] },
+    "loadbalancing.internal.grpc.healthCheck.grpcServiceName": { "type": ["string", "null"] },
+    "cpu": { "type": "string", "description": "Kubernetes quantity, e.g. 500m" },
+    "memory": { "type": "string", "description": "Kubernetes quantity, e.g. 512Mi" },
+    "scaling.enabled": { "type": "boolean" },
+    "scaling.min": { "type": "integer", "minimum": 1 },
+    "scaling.max": { "type": "integer", "minimum": 1 },
+    "scaling.targetCPU": { "type": ["integer", "null"], "minimum": 1, "maximum": 100 },
+    "scaling.targetMemory": { "type": ["integer", "null"], "minimum": 1, "maximum": 100 },
+    "scaling.metrics": {
+      "type": ["array", "null"],
+      "description": "Full autoscaling/v2 metrics list when set; replaces targetCPU/targetMemory",
+      "items": { "type": "object", "additionalProperties": true }
+    },
+    "scaling.behavior": {
+      "type": ["object", "null"],
+      "additionalProperties": true,
+      "description": "autoscaling/v2 HorizontalPodAutoscaler behavior"
+    },
+    "probe.startup.enabled": { "type": "boolean" },
+    "probe.startup.path": { "type": "string" },
+    "probe.startup.type": { "type": ["string", "null"], "enum": ["http", "grpc", null] },
+    "probe.startup.port": {
+      "type": ["string", "integer", "null"],
+      "description": "Optional. Probe port name or number; omitted or null uses the primary ports[] row (primary: true)."
+    },
+    "probe.startup.grpc.service": { "type": "string" },
+    "probe.startup.initialDelaySeconds": { "type": "integer", "minimum": 0 },
+    "probe.startup.periodSeconds": { "type": "integer", "minimum": 1 },
+    "probe.startup.timeoutSeconds": { "type": "integer", "minimum": 1 },
+    "probe.startup.failureThreshold": { "type": "integer", "minimum": 1 },
+    "probe.liveness.enabled": { "type": "boolean" },
+    "probe.liveness.path": { "type": "string" },
+    "probe.liveness.type": { "type": ["string", "null"], "enum": ["http", "grpc", null] },
+    "probe.liveness.port": {
+      "type": ["string", "integer", "null"],
+      "description": "Optional. Probe port name or number; omitted or null uses the primary ports[] row (primary: true)."
+    },
+    "probe.liveness.grpc.service": { "type": "string" },
+    "probe.liveness.initialDelaySeconds": { "type": "integer", "minimum": 0 },
+    "probe.liveness.periodSeconds": { "type": "integer", "minimum": 1 },
+    "probe.liveness.timeoutSeconds": { "type": "integer", "minimum": 1 },
+    "probe.liveness.failureThreshold": { "type": "integer", "minimum": 1 },
+    "probe.readiness.enabled": { "type": "boolean" },
+    "probe.readiness.path": { "type": "string" },
+    "probe.readiness.type": { "type": ["string", "null"], "enum": ["http", "grpc", null] },
+    "probe.readiness.port": {
+      "type": ["string", "integer", "null"],
+      "description": "Optional. Probe port name or number; omitted or null uses the primary ports[] row (primary: true)."
+    },
+    "probe.readiness.grpc.service": { "type": "string" },
+    "probe.readiness.initialDelaySeconds": { "type": "integer", "minimum": 0 },
+    "probe.readiness.periodSeconds": { "type": "integer", "minimum": 1 },
+    "probe.readiness.timeoutSeconds": { "type": "integer", "minimum": 1 },
+    "probe.readiness.failureThreshold": { "type": "integer", "minimum": 1 },
+    "service.type": { "type": "string", "enum": ["ClusterIP", "NodePort", "LoadBalancer", "ExternalName"] },
+    "service.port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "description": "Optional. Default port when a ports[] entry omits port, and for probes/chart.port when ports[] is empty. If omitted, templates use 80."
+    },
+    "service.targetPort": { "type": ["string", "integer", "null"] },
+    "service.nodePort": { "type": ["integer", "null"], "minimum": 30000, "maximum": 32767 },
+    "service.annotations": { "type": "object", "additionalProperties": { "type": "string" } },
+    "podSpec.annotations": { "type": "object", "additionalProperties": { "type": "string" } },
+    "podSpec.labels": { "type": "object", "additionalProperties": { "type": "string" } },
+    "podSpec.securityContext": {
+      "type": ["object", "null"],
+      "additionalProperties": true
+    },
+    "securityContext": {
+      "type": ["object", "null"],
+      "additionalProperties": true
+    },
+    "commonEnv": {
+      "type": "array",
+      "items": { "type": "object", "additionalProperties": true }
+    },
+    "appEnv": {
+      "type": "array",
+      "items": { "type": "object", "additionalProperties": true }
+    },
+    "volumes": {
+      "type": "array",
+      "items": { "type": "object", "additionalProperties": true }
+    },
+    "volumeMounts": {
+      "type": "array",
+      "items": { "type": "object", "additionalProperties": true }
+    },
+    "extraVolumes": {
+      "type": "array",
+      "items": { "type": "object", "additionalProperties": true }
+    },
+    "extraVolumeMounts": {
+      "type": "array",
+      "items": { "type": "object", "additionalProperties": true }
+    },
+    "pdb.enabled": { "type": "boolean" },
+    "pdb.minAvailable": {
+      "type": ["integer", "string", "null"],
+      "description": "Int or percentage string e.g. 50%"
+    },
+    "pdb.maxUnavailable": {
+      "type": ["integer", "string", "null"],
+      "description": "Int or percentage string e.g. 25%"
+    },
+    "scheduling.nodeSelector": { "type": "object", "additionalProperties": { "type": "string" } },
+    "scheduling.affinity": { "type": "object", "additionalProperties": true },
+    "scheduling.tolerations": {
+      "type": "array",
+      "items": { "type": "object", "additionalProperties": true }
+    },
+    "scheduling.topologySpreadConstraints": {
+      "type": ["array", "null"],
+      "items": { "type": "object", "additionalProperties": true }
+    },
+    "validator.deployReadyTimeoutSeconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 7200,
+      "description": "Post-install hook: max seconds to wait for Deployment observed + rollout + availableReplicas=desired."
+    },
+    "validator.deployReadyIntervalSeconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300,
+      "description": "Post-install hook: seconds between Deployment readiness retries."
+    },
+    "validator.httprouteStatusTimeoutSeconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 7200,
+      "description": "Post-install hook: max seconds to wait for HTTPRoute Accepted=True and ResolvedRefs=True."
+    },
+    "validator.httprouteStatusIntervalSeconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300,
+      "description": "Post-install hook: seconds between HTTPRoute status retries."
+    },
+    "serviceAccount.create": { "type": "boolean" },
+    "serviceAccount.name": { "type": ["string", "null"] },
+    "serviceAccount.annotations": { "type": "object", "additionalProperties": { "type": "string" } },
+    "serviceAccount.gcpServiceAccount": { "type": ["string", "null"] }
+  },
+  "allOf": [
+    {
+      "description": "When scaling.enabled is true, scaling.min and scaling.max must be set. When false or omitted, they are not required.",
+      "if": {
+        "properties": {
+          "scaling.enabled": { "const": true }
+        },
+        "required": ["scaling.enabled"]
+      },
+      "then": {
+        "required": ["scaling.min", "scaling.max"]
+      }
+    },
+    {
+      "description": "When probe.startup.enabled is true, probe.startup.path, probe.startup.periodSeconds, probe.startup.timeoutSeconds, and probe.startup.failureThreshold must be set. probe.startup.port is optional (defaults to primary ports[]). When false or omitted, it is not required.",
+      "if": {
+        "properties": {
+          "probe.startup.enabled": { "const": true }
+        },
+        "required": ["probe.startup.enabled"]
+      },
+      "then": {
+        "required": ["probe.startup.path", "probe.startup.periodSeconds", "probe.startup.timeoutSeconds", "probe.startup.failureThreshold"]
+      }
+    },
+    {
+      "description": "When probe.liveness.enabled is true, probe.liveness.path, probe.liveness.initialDelaySeconds, probe.liveness.periodSeconds, probe.liveness.timeoutSeconds, and probe.liveness.failureThreshold must be set. probe.liveness.port is optional (defaults to primary ports[]). When false or omitted, it is not required.",
+      "if": {
+        "properties": {
+          "probe.liveness.enabled": { "const": true }
+        },
+        "required": ["probe.liveness.enabled"]
+      },
+      "then": {
+        "required": ["probe.liveness.path", "probe.liveness.initialDelaySeconds", "probe.liveness.periodSeconds", "probe.liveness.timeoutSeconds", "probe.liveness.failureThreshold"]
+      }
+    },
+    {
+      "description": "When probe.readiness.enabled is true, probe.readiness.path, probe.readiness.initialDelaySeconds, probe.readiness.periodSeconds, probe.readiness.timeoutSeconds, and probe.readiness.failureThreshold must be set. probe.readiness.port is optional (defaults to primary ports[]). When false or omitted, it is not required.",
+      "if": {
+        "properties": {
+          "probe.readiness.enabled": { "const": true }
+        },
+        "required": ["probe.readiness.enabled"]
+      },
+      "then": {
+        "required": ["probe.readiness.path", "probe.readiness.initialDelaySeconds", "probe.readiness.periodSeconds", "probe.readiness.timeoutSeconds", "probe.readiness.failureThreshold"]
+      }
+    },
+    {
+      "description": "When pdb.enabled is true, pdb.minAvailable or pdb.maxUnavailable must be set. When false or omitted, it is not required.",
+      "if": {
+        "properties": {
+          "pdb.enabled": { "const": true }
+        },
+        "required": ["pdb.enabled"]
+      },
+      "then": {
+        "required": ["pdb.minAvailable", "pdb.maxUnavailable"]
+      }
+    },
+    {
+      "description": "When serviceAccount.create is true, serviceAccount.gcpServiceAccount must be set. When false or omitted, it is not required.",
+      "if": {
+        "properties": {
+          "serviceAccount.create": { "const": true }
+        },
+        "required": ["serviceAccount.create"]
+      },
+      "then": {
+        "required": ["serviceAccount.gcpServiceAccount"]
+      }
+    },
+    {
+      "description": "When internal HTTP or gRPC load balancing is on: set loadbalancing.gateway.name and loadbalancing.gateway.namespace, or configure every ports[] item with lb (non-disabled) using lb.name+lb.namespace, or lb.routes[] with name+namespace on each route. Hostname fallback (global vs per-port) is validated by the following HTTP/gRPC hostname rules.",
+      "if": {
+        "anyOf": [
+          {
+            "properties": { "loadbalancing.internal.http.enabled": { "const": true } },
+            "required": ["loadbalancing.internal.http.enabled"]
+          },
+          {
+            "properties": { "loadbalancing.internal.grpc.enabled": { "const": true } },
+            "required": ["loadbalancing.internal.grpc.enabled"]
+          }
+        ]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "allOf": [
+            {
+              "required": ["loadbalancing.gateway.name"],
+              "properties": {
+                "loadbalancing.gateway.name": { "type": "string", "minLength": 1 }
+              }
+            },
+            {
+              "required": ["loadbalancing.gateway.namespace"],
+              "properties": {
+                "loadbalancing.gateway.namespace": { "type": "string", "minLength": 1 }
+              }
+            }
+            ]
+          },
+          {
+            "required": ["ports"],
+            "properties": {
+              "ports": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": ["lb"],
+                  "properties": {
+                    "lb": {
+                      "type": "object",
+                      "anyOf": [
+                        {
+                          "required": ["routes"],
+                          "properties": {
+                            "routes": {
+                              "type": "array",
+                              "minItems": 1,
+                              "items": {
+                                "type": "object",
+                                "required": ["name", "namespace"],
+                                "properties": {
+                                  "name": { "type": "string", "minLength": 1 },
+                                  "namespace": { "type": "string", "minLength": 1 }
+                                },
+                                "additionalProperties": true
+                              }
+                            }
+                          },
+                          "additionalProperties": true
+                        },
+                        {
+                          "required": ["name", "namespace"],
+                          "properties": {
+                            "name": { "type": "string", "minLength": 1 },
+                            "namespace": { "type": "string", "minLength": 1 }
+                          },
+                          "additionalProperties": true
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "description": "When internal HTTP load balancing is on: set loadbalancing.internal.http.hostname or loadbalancing.internal.http.extrahostsnames, or define hostnames on each non-gRPC ports[].lb (lb.hostnames when no routes, else every routes[].hostnames).",
+      "if": {
+        "properties": { "loadbalancing.internal.http.enabled": { "const": true } },
+        "required": ["loadbalancing.internal.http.enabled"]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": ["loadbalancing.internal.http.hostname"],
+            "properties": {
+              "loadbalancing.internal.http.hostname": { "type": "string", "minLength": 1 }
+            }
+          },
+          {
+            "required": ["loadbalancing.internal.http.extrahostsnames"],
+            "properties": {
+              "loadbalancing.internal.http.extrahostsnames": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "minLength": 1 }
+              }
+            }
+          },
+          {
+            "required": ["ports"],
+            "properties": {
+              "ports": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    { "not": { "required": ["lb"] } },
+                    {
+                      "anyOf": [
+                        {
+                          "allOf": [
+                            { "required": ["type"] },
+                            { "properties": { "type": { "enum": ["grpc", "GRPC"] } } }
+                          ]
+                        },
+                        {
+                          "allOf": [
+                            { "required": ["name"] },
+                            { "properties": { "name": { "enum": ["grpc", "GRPC"] } } }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        { "required": ["lb"] },
+                        {
+                          "properties": {
+                            "lb": {
+                              "type": "object",
+                              "allOf": [
+                                {
+                                  "if": {
+                                    "properties": { "routes": { "type": "array", "minItems": 1 } },
+                                    "required": ["routes"]
+                                  },
+                                  "then": {
+                                    "properties": {
+                                      "routes": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": ["hostnames"],
+                                          "properties": {
+                                            "hostnames": {
+                                              "type": "array",
+                                              "minItems": 1,
+                                              "items": { "type": "string", "minLength": 1 }
+                                            }
+                                          },
+                                          "additionalProperties": true
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "else": {
+                                    "required": ["hostnames"],
+                                    "properties": {
+                                      "hostnames": {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "items": { "type": "string", "minLength": 1 }
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "description": "When internal gRPC load balancing is on: set loadbalancing.internal.grpc.hostname or loadbalancing.internal.grpc.extrahostsnames, or define hostnames on each gRPC ports[].lb (same rules as HTTP lb / routes).",
+      "if": {
+        "properties": { "loadbalancing.internal.grpc.enabled": { "const": true } },
+        "required": ["loadbalancing.internal.grpc.enabled"]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": ["loadbalancing.internal.grpc.hostname"],
+            "properties": {
+              "loadbalancing.internal.grpc.hostname": { "type": "string", "minLength": 1 }
+            }
+          },
+          {
+            "required": ["loadbalancing.internal.grpc.extrahostsnames"],
+            "properties": {
+              "loadbalancing.internal.grpc.extrahostsnames": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "minLength": 1 }
+              }
+            }
+          },
+          {
+            "required": ["ports"],
+            "properties": {
+              "ports": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    { "not": { "required": ["lb"] } },
+                    {
+                      "not": {
+                        "anyOf": [
+                          {
+                            "allOf": [
+                              { "required": ["type"] },
+                              { "properties": { "type": { "enum": ["grpc", "GRPC"] } } }
+                            ]
+                          },
+                          {
+                            "allOf": [
+                              { "required": ["name"] },
+                              { "properties": { "name": { "enum": ["grpc", "GRPC"] } } }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "allOf": [
+                        { "required": ["lb"] },
+                        {
+                          "properties": {
+                            "lb": {
+                              "type": "object",
+                              "allOf": [
+                                {
+                                  "if": {
+                                    "properties": { "routes": { "type": "array", "minItems": 1 } },
+                                    "required": ["routes"]
+                                  },
+                                  "then": {
+                                    "properties": {
+                                      "routes": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": ["hostnames"],
+                                          "properties": {
+                                            "hostnames": {
+                                              "type": "array",
+                                              "minItems": 1,
+                                              "items": { "type": "string", "minLength": 1 }
+                                            }
+                                          },
+                                          "additionalProperties": true
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "else": {
+                                    "required": ["hostnames"],
+                                    "properties": {
+                                      "hostnames": {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "items": { "type": "string", "minLength": 1 }
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

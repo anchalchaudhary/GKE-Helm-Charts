@@ -1,0 +1,27 @@
+# Case: Custom HPA metrics and behavior (autoscaling/v2)
+# Usage: helm template myapp chart -f chart/values.main.yaml -f samples/values/values.sample.yaml -f samples/values/misc/values-case-2-scaling.yaml
+# Used by chart/tests/hpa_scaling_case_test.yaml and chart/tests/hpa_test.yaml
+#
+# Use scaling.metrics for full autoscaling/v2 metrics (Resource, Pods, Object, External, ContainerResource).
+# Use scaling.behavior for scaleUp/scaleDown policies.
+scaling.metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 80
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 85
+
+scaling.behavior:
+  scaleUp:
+    stabilizationWindowSeconds: 60
+    selectPolicy: Max
+  scaleDown:
+    stabilizationWindowSeconds: 300
+    selectPolicy: Min

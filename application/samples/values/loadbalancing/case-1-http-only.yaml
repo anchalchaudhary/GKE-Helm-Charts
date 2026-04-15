@@ -1,0 +1,14 @@
+# Case 1: HTTP only — enable separate HealthCheckPolicies with flat keys.
+# Merge after values.main.yaml + your app base (e.g. values.sample.yaml).
+loadbalancing.internal.http.enabled: true
+loadbalancing.internal.grpc.enabled: false
+loadbalancing.internal.http.listenerName: http
+loadbalancing.gateway.name: my-gateway
+loadbalancing.gateway.namespace: gateway-system
+loadbalancing.internal.http.healthCheck.path: /ready
+loadbalancing.internal.http.hostname: app.example.com
+loadbalancing.internal.http.extrahostsnames: [app2.example.com, app3.example.com]
+ports:
+  - port: 8000
+    type: http
+    primary: true

@@ -1,0 +1,238 @@
+{{- /* Flat keys (values.main) and nested (--set validator.enabled=true) */ -}}
+{{- $validatorOn := false -}}
+{{- if eq (index .Values "validator.enabled") true }}{{- $validatorOn = true -}}{{- end -}}
+{{- if and .Values.validator (eq .Values.validator.enabled true) }}{{- $validatorOn = true -}}{{- end -}}
+{{- if $validatorOn }}
+{{- $hcpNames := dict "http" "" "grpc" "" -}}
+{{- if eq (include "chart.loadbalancingInternalAny" .) "true" -}}
+{{- $hcpCtx := fromJson (include "chart.healthCheckPolicyContextJSON" .) -}}
+{{- include "chart.assertInternalHealthCheckEffective" (list . $hcpCtx) -}}
+{{- if index $hcpCtx "emitHttp" -}}{{- $_ := set $hcpNames "http" (include "chart.healthCheckPolicyNameHttp" .) -}}{{- end -}}
+{{- if index $hcpCtx "emitGrpc" -}}{{- $_ := set $hcpNames "grpc" (include "chart.healthCheckPolicyNameGrpc" .) -}}{{- end -}}
+{{- end -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "chart.fullnameWithTask" . }}-validator
+  namespace: {{ include "chart.namespace" . }}
+  labels:
+    {{- include "chart.labels" . | trim | nindent 4 }}
+    app.kubernetes.io/component: application-chart-validator
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
+        app.kubernetes.io/instance: {{ .Release.Name | quote }}
+        app.kubernetes.io/component: application-chart-validator
+    spec:
+      restartPolicy: Never
+      {{- $vsa := index .Values "validator.serviceAccountName" -}}
+      {{- if and .Values.validator (not $vsa) }}{{- $vsa = index .Values.validator "serviceAccountName" -}}{{- end -}}
+      {{- if and $vsa (ne ($vsa | toString) "") }}
+      serviceAccountName: {{ $vsa | quote }}
+      {{- end }}
+      containers:
+        - name: validator
+          image: bitnami/kubectl:latest
+          env:
+            - name: HCP_HTTP_NAME
+              value: {{ index $hcpNames "http" | quote }}
+            - name: HCP_GRPC_NAME
+              value: {{ index $hcpNames "grpc" | quote }}
+            - name: VALIDATOR_DEPLOY_READY_TIMEOUT
+              value: {{ index .Values "validator.deployReadyTimeoutSeconds" | default 300 | quote }}
+            - name: VALIDATOR_DEPLOY_READY_INTERVAL
+              value: {{ index .Values "validator.deployReadyIntervalSeconds" | default 5 | quote }}
+            - name: VALIDATOR_HTTPROUTE_TIMEOUT
+              value: {{ index .Values "validator.httprouteStatusTimeoutSeconds" | default 300 | quote }}
+            - name: VALIDATOR_HTTPROUTE_INTERVAL
+              value: {{ index .Values "validator.httprouteStatusIntervalSeconds" | default 5 | quote }}
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -euo pipefail
+
+              NAMESPACE="{{ include "chart.namespace" . }}"
+              RELEASE="{{ .Release.Name }}"
+              APP_NAME="{{ include "chart.applicationName" . }}"
+              ORG="{{ include "chart.org" . }}"
+              DEPLOYER_ID="{{ index .Values "deployer.taskId" | default "01" | toString }}"
+              DEPLOYMENT="{{ include "chart.fullnameWithTask" . }}"
+
+              echo "Validating release: $RELEASE (deployment=$DEPLOYMENT)"
+
+              fail() {
+                echo "ERROR: $1"
+                exit 1
+              }
+
+              pass() {
+                echo "OK: $1"
+              }
+
+              echo "Stage 1: Helm hook running (install/upgrade reached post hook)"
+
+              echo "Stage 2-3: Deployment observed, rollout, availableReplicas=desired (retry)"
+              DEPLOY_TMO=${VALIDATOR_DEPLOY_READY_TIMEOUT:-300}
+              DEPLOY_INT=${VALIDATOR_DEPLOY_READY_INTERVAL:-5}
+              DEADLINE_DEPLOY=$(( $(date +%s) + DEPLOY_TMO ))
+              DEPLOY_OK=0
+              while [ "$(date +%s)" -lt "$DEADLINE_DEPLOY" ]; do
+                kubectl get deploy "$DEPLOYMENT" -n "$NAMESPACE" >/dev/null 2>&1 || fail "Deployment $DEPLOYMENT missing"
+                OBS_GEN=$(kubectl get deploy "$DEPLOYMENT" -n "$NAMESPACE" -o jsonpath='{.status.observedGeneration}' 2>/dev/null || echo "")
+                GEN=$(kubectl get deploy "$DEPLOYMENT" -n "$NAMESPACE" -o jsonpath='{.metadata.generation}' 2>/dev/null || echo "")
+                if [ "$OBS_GEN" != "$GEN" ]; then
+                  echo "Waiting for deployment generation to reconcile (observed=$OBS_GEN gen=$GEN)..."
+                  sleep "$DEPLOY_INT"
+                  continue
+                fi
+                if kubectl rollout status "deploy/$DEPLOYMENT" -n "$NAMESPACE" --timeout=60s 2>/dev/null; then
+                  READY=$(kubectl get deploy "$DEPLOYMENT" -n "$NAMESPACE" -o jsonpath='{.status.availableReplicas}' 2>/dev/null || echo "")
+                  DESIRED=$(kubectl get deploy "$DEPLOYMENT" -n "$NAMESPACE" -o jsonpath='{.spec.replicas}' 2>/dev/null || echo "")
+                  READY=${READY:-0}
+                  DESIRED=${DESIRED:-0}
+                  if [ "$READY" = "$DESIRED" ]; then
+                    POD_JSON=$(kubectl get pods -n "$NAMESPACE" \
+                      -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/name=$APP_NAME,$ORG/deployer.id=$DEPLOYER_ID" \
+                      -o json)
+                    if echo "$POD_JSON" | grep -E "CrashLoopBackOff|ImagePullBackOff|ErrImagePull" >/dev/null 2>&1; then
+                      fail "Unhealthy pod phase detected for workload pods"
+                    fi
+                    DEPLOY_OK=1
+                    break
+                  fi
+                  echo "Replicas not yet matching (available=$READY desired=$DESIRED), retrying..."
+                else
+                  echo "Rollout not complete yet, retrying..."
+                fi
+                sleep "$DEPLOY_INT"
+              done
+              [ "$DEPLOY_OK" = "1" ] || fail "Deployment not fully ready within ${DEPLOY_TMO}s (observed rollout + availableReplicas=spec.replicas)"
+
+              pass "Deployment and workload ready"
+
+              echo "Stage 4: HTTPRoute (this release only, if any; retry until Accepted + ResolvedRefs)"
+              ROUTES=$(kubectl get httproute -n "$NAMESPACE" \
+                -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/name=$APP_NAME" \
+                -o jsonpath='{.items[*].metadata.name}' 2>/dev/null || true)
+
+              HR_TMO=${VALIDATOR_HTTPROUTE_TIMEOUT:-300}
+              HR_INT=${VALIDATOR_HTTPROUTE_INTERVAL:-5}
+              if [ -z "$(echo "$ROUTES" | tr -d '[:space:]')" ]; then
+                echo "No HTTPRoutes for this release (skipped)"
+              else
+                DEADLINE_HR=$(( $(date +%s) + HR_TMO ))
+                HR_OK=0
+                while [ "$(date +%s)" -lt "$DEADLINE_HR" ]; do
+                  HR_OK=1
+                  for r in $ROUTES; do
+                    [ -z "$r" ] && continue
+                    echo "Checking HTTPRoute: $r"
+                    ACCEPTED=$(kubectl get httproute "$r" -n "$NAMESPACE" \
+                      -o jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].status}' 2>/dev/null || true)
+                    RESOLVED=$(kubectl get httproute "$r" -n "$NAMESPACE" \
+                      -o jsonpath='{.status.parents[0].conditions[?(@.type=="ResolvedRefs")].status}' 2>/dev/null || true)
+                    if [ "$ACCEPTED" != "True" ] || [ "$RESOLVED" != "True" ]; then
+                      echo "HTTPRoute $r: Accepted=$ACCEPTED ResolvedRefs=$RESOLVED (waiting...)"
+                      HR_OK=0
+                      break
+                    fi
+                  done
+                  if [ "$HR_OK" = "1" ]; then
+                    break
+                  fi
+                  sleep "$HR_INT"
+                done
+                [ "$HR_OK" = "1" ] || fail "HTTPRoute(s) did not reach Accepted=True and ResolvedRefs=True within ${HR_TMO}s"
+              fi
+
+              pass "HTTPRoute checks done"
+
+              echo "Stage 5: Services for this release have endpoints"
+              SVCS=$(kubectl get svc -n "$NAMESPACE" \
+                -l "app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/name=$APP_NAME" \
+                -o jsonpath='{.items[*].metadata.name}' 2>/dev/null || true)
+
+              for s in $SVCS; do
+                [ -z "$s" ] && continue
+                echo "Checking endpoints for service: $s"
+                ADDRESSES=$(kubectl get endpoints "$s" -n "$NAMESPACE" -o jsonpath='{.subsets[*].addresses[*].ip}' 2>/dev/null || true)
+                [ -n "$ADDRESSES" ] || fail "Service $s has no ready endpoint addresses"
+              done
+
+              pass "Backend endpoints present"
+
+              echo "Stage 6: HealthCheckPolicy (names + labels as in chart; backend pods via target Service)"
+              if kubectl api-resources --api-group=networking.gke.io 2>/dev/null | grep -q healthcheckpolicies; then
+                HC_LIST=""
+                [ -n "${HCP_HTTP_NAME:-}" ] && HC_LIST="$HC_LIST $HCP_HTTP_NAME"
+                [ -n "${HCP_GRPC_NAME:-}" ] && HC_LIST="$HC_LIST $HCP_GRPC_NAME"
+                HC_LIST=$(echo "$HC_LIST" | tr -s ' ' | sed 's/^ //')
+                if [ -z "$HC_LIST" ]; then
+                  echo "Chart does not emit HealthCheckPolicy for these values (skipped)"
+                else
+                  for h in $HC_LIST; do
+                    [ -z "$h" ] && continue
+                    echo "Checking HealthCheckPolicy: $h"
+                    kubectl get healthcheckpolicies.networking.gke.io "$h" -n "$NAMESPACE" \
+                      || fail "HealthCheckPolicy $h missing (expected name from chart)"
+                    H_INST=$(kubectl get healthcheckpolicies.networking.gke.io "$h" -n "$NAMESPACE" \
+                      -o jsonpath='{.metadata.labels.app\.kubernetes\.io/instance}' 2>/dev/null || true)
+                    H_APP=$(kubectl get healthcheckpolicies.networking.gke.io "$h" -n "$NAMESPACE" \
+                      -o jsonpath='{.metadata.labels.app\.kubernetes\.io/name}' 2>/dev/null || true)
+                    [ "$H_INST" = "$RELEASE" ] \
+                      || fail "HealthCheckPolicy $h label app.kubernetes.io/instance=$H_INST (want $RELEASE)"
+                    [ "$H_APP" = "$APP_NAME" ] \
+                      || fail "HealthCheckPolicy $h label app.kubernetes.io/name=$H_APP (want $APP_NAME)"
+
+                    kubectl wait healthcheckpolicies.networking.gke.io/"$h" -n "$NAMESPACE" \
+                      --for='jsonpath={.status.conditions[?(@.type=="Attached")].status}=True' \
+                      --timeout=120s \
+                      || fail "HealthCheckPolicy $h did not reach Attached=True (kubectl wait failed or timed out)"
+                    ATT=$(kubectl get healthcheckpolicies.networking.gke.io "$h" -n "$NAMESPACE" \
+                      -o jsonpath='{.status.conditions[?(@.type=="Attached")].status}' 2>/dev/null || true)
+                    [ "$ATT" = "True" ] || fail "HealthCheckPolicy $h: Attached is ${ATT:-<empty>} (expected True)"
+
+                    SVC=$(kubectl get healthcheckpolicies.networking.gke.io "$h" -n "$NAMESPACE" \
+                      -o jsonpath='{.spec.targetRef.name}' 2>/dev/null || true)
+                    [ -n "$SVC" ] || fail "HealthCheckPolicy $h has empty spec.targetRef.name"
+                    kubectl get svc "$SVC" -n "$NAMESPACE" >/dev/null 2>&1 \
+                      || fail "HealthCheckPolicy $h target Service $SVC not found"
+
+                    ADDRS=$(kubectl get endpoints "$SVC" -n "$NAMESPACE" -o jsonpath='{.subsets[*].addresses[*].ip}' 2>/dev/null || true)
+                    [ -n "$ADDRS" ] || fail "HealthCheckPolicy $h -> Service $SVC has no endpoint addresses"
+
+                    REFS=$(kubectl get endpoints "$SVC" -n "$NAMESPACE" \
+                      -o jsonpath='{range .subsets[*].addresses[*]}{.targetRef.kind}{"/"}{.targetRef.name}{"\n"}{end}' 2>/dev/null || true)
+                    FOUND_POD=
+                    for pair in $REFS; do
+                      [ -z "$pair" ] && continue
+                      k="${pair%%/*}"
+                      po="${pair##*/}"
+                      [ -n "$po" ] && [ "$po" != "$pair" ] || continue
+                      [ "$k" = "Pod" ] || continue
+                      FOUND_POD=1
+                      READY=$(kubectl get pod "$po" -n "$NAMESPACE" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)
+                      PHASE=$(kubectl get pod "$po" -n "$NAMESPACE" -o jsonpath='{.status.phase}' 2>/dev/null || true)
+                      [ "$READY" = "True" ] \
+                        || fail "HealthCheckPolicy $h -> Service $SVC backend pod $po not Ready (phase=$PHASE)"
+                    done
+                    if [ -z "$FOUND_POD" ]; then
+                      echo "Service $SVC has addresses but no Pod targetRef on Endpoints; endpoint IPs only OK"
+                    fi
+                  done
+                  pass "HealthCheckPolicy and backend pods"
+                fi
+              else
+                echo "API group networking.gke.io has no healthcheckpolicies (skipped)"
+              fi
+
+              echo "VALIDATION SUCCESS"
+{{- end }}

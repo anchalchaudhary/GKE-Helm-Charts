@@ -1,0 +1,29 @@
+================================================================================
+  {{ .Chart.Name }}: {{ include "chart.fullname" . }}
+  namespace: {{ include "chart.namespace" . }}
+================================================================================
+
+This release provisions the workload (Deployment{{ if eq (include "chart.hasKubernetesService" . | trim) "true" }}, Service{{ end }}, and related objects
+such as HPA when enabled). When loadbalancing.gateway.name is set and
+loadbalancing.internal.http.enabled and/or loadbalancing.internal.grpc.enabled is true,
+Gateway API HTTPRoute (HTTP and gRPC attach) and GKE HealthCheckPolicy resources are included.
+Otherwise add route manifests separately if needed.
+
+commonEnv (from values.main) and appEnv are merged into each pod.
+
+Useful commands:
+
+  kubectl rollout status deployment/{{ include "chart.fullnameWithTask" . }} -n {{ include "chart.namespace" . }}
+
+  kubectl get pods -l app.kubernetes.io/name={{ include "chart.applicationName" . }} -n {{ include "chart.namespace" . }}
+
+{{- if eq (include "chart.hasKubernetesService" . | trim) "true" }}
+  kubectl get svc -l app.kubernetes.io/instance={{ .Release.Name }} -n {{ include "chart.namespace" . }}
+  (Non-gRPC ports: Service {{ include "chart.fullnameHttp" . }}; gRPC ports: {{ include "chart.fullnameGrpc" . }}, only if any port is gRPC.)
+{{- end }}
+
+{{- if or (eq (index .Values "validator.enabled") true) (and .Values.validator (eq .Values.validator.enabled true)) }}
+Post-install validator is enabled (hook Job {{ include "chart.fullnameWithTask" . }}-validator). It waits for Deployment readiness, HTTPRoute Accepted/ResolvedRefs, Service endpoints, and GKE HealthCheckPolicy status. HealthCheckPolicy success uses condition Attached=True (not Available).
+
+  kubectl logs job/{{ include "chart.fullnameWithTask" . }}-validator -n {{ include "chart.namespace" . }}
+{{- end }}

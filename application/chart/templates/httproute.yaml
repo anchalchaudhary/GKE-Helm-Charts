@@ -1,0 +1,227 @@
+{{- include "chart.assertLoadbalancingGatewayWhenInternal" . }}
+{{- include "chart.assertServiceWhenInternalLoadbalancing" . }}
+{{- if eq (include "chart.loadbalancingInternalHttp" .) "true" }}
+{{- $ctx := . -}}
+{{- $httpPortsWithLb := list -}}
+{{- range $p := .Values.ports | default list }}
+{{- if ne (include "chart.isGrpcPortItem" (list $p)) "true" }}
+{{- if hasKey $p "lb" }}
+{{- $plb := $p.lb | default dict -}}
+{{- if ne ($plb.enabled | toString) "false" }}
+{{- $httpPortsWithLb = append $httpPortsWithLb $p }}
+{{- end }}
+{{- else if eq (include "chart.loadbalancingInternalHttp" $ctx) "true" }}
+{{- $httpPortsWithLb = append $httpPortsWithLb $p }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- $httpDefault := list -}}
+{{- $httpWithRoutes := list -}}
+{{- range $p := $httpPortsWithLb }}
+{{- $plb2 := index $p "lb" | default dict -}}
+{{- $routes := $plb2.routes | default list -}}
+{{- if gt (len $routes) 0 }}
+{{- $httpWithRoutes = append $httpWithRoutes $p }}
+{{- else }}
+{{- $httpDefault = append $httpDefault $p }}
+{{- end }}
+{{- end }}
+
+{{- $mergeKeys := list -}}
+{{- range $p := $httpDefault }}
+{{- $mergeKeys = append $mergeKeys (include "chart.lbHttpRouteMergeKey" (list $ctx $p)) -}}
+{{- end -}}
+{{- $mergeKeys = $mergeKeys | uniq -}}
+
+{{- range $mk := $mergeKeys }}
+{{- $grpPorts := list -}}
+{{- range $p := $httpDefault }}
+{{- if eq (include "chart.lbHttpRouteMergeKey" (list $ctx $p)) $mk }}{{- $grpPorts = append $grpPorts $p -}}{{- end -}}
+{{- end -}}
+{{- $p0 := first $grpPorts -}}
+{{- $p0lb := index $p0 "lb" | default dict -}}
+{{- $lis0 := include "chart.lbListenerName" (list $ctx $p0lb false) -}}
+{{- if eq $lis0 "" }}{{- fail "gateway-chart: set ports[].lb.listenerName or loadbalancing.internal.http.listenerName when using internal HTTP load balancing" -}}{{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ if eq (len $grpPorts) 1 }}{{ include "chart.httpRouteNameForPort" (list $ctx $p0) }}{{ else }}{{ include "chart.httpRouteNameForMergedDefault" (list $ctx $mk) }}{{ end }}
+  namespace: {{ include "chart.namespace" $ctx }}
+  labels:
+    {{- include "chart.labels" $ctx | trim | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ include "chart.lbGatewayParentName" (list $ctx $p0lb) | quote }}
+      namespace: {{ include "chart.lbGatewayParentNamespace" (list $ctx $p0lb) | quote }}
+      sectionName: {{ $lis0 | quote }}
+  hostnames:
+{{- include "chart.lbHostnamesYAML" (list $ctx $p0lb false) }}
+  rules:{{- range $q := $grpPorts }}
+    {{- $qlb := index $q "lb" | default dict }}
+    - matches:
+        - path:
+            type: {{ include "chart.lbPathType" (list $qlb) }}
+            value: {{ include "chart.lbPathValue" (list $qlb) | quote }}
+{{- if $qlb.headers }}
+          headers:
+{{ toYaml $qlb.headers | nindent 12 }}
+{{- end }}
+      backendRefs:
+        - name: {{ include "chart.fullnameHttp" $ctx }}
+          port: {{ include "chart.servicePortForEntry" (list $ctx $q) | int }}
+{{- end }}
+{{- end }}
+
+{{- range $p := $httpWithRoutes }}
+{{- $plb2 := index $p "lb" | default dict -}}
+{{- $routes := $plb2.routes | default list -}}
+{{- range $i, $r := $routes }}
+{{- $rn := $r.httpRouteNameSuffix | default "" | toString | trim -}}
+{{- if eq $rn "" }}{{- $rn = printf "p%d-%d" ($p.port | int) $i -}}{{- end }}
+{{- $routeListener := include "chart.lbListenerName" (list $ctx $r false) -}}
+{{- if eq $routeListener "" }}{{- fail "gateway-chart: set routes[].listenerName or loadbalancing.internal.http.listenerName" -}}{{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ printf "%s-hr-%s" (include "chart.fullname" $ctx) (include "chart.lbRouteNameSafe" (list $rn)) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "chart.namespace" $ctx }}
+  labels:
+    {{- include "chart.labels" $ctx | trim | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ include "chart.lbGatewayParentName" (list $ctx $r) | quote }}
+      namespace: {{ include "chart.lbGatewayParentNamespace" (list $ctx $r) | quote }}
+      sectionName: {{ $routeListener | quote }}
+  hostnames:
+{{- include "chart.lbHostnamesYAML" (list $ctx $r false) }}
+  rules:
+    - matches:
+        - path:
+            type: {{ include "chart.lbPathType" (list $r) }}
+            value: {{ include "chart.lbPathValue" (list $r) | quote }}
+{{- if $r.headers }}
+          headers:
+{{ toYaml $r.headers | nindent 12 }}
+{{- end }}
+      backendRefs:
+        - name: {{ include "chart.fullnameHttp" $ctx }}
+          port: {{ include "chart.servicePortForEntry" (list $ctx $p) | int }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- if eq (include "chart.loadbalancingInternalGrpc" .) "true" }}
+{{- $ctx := . -}}
+{{- $grpcPortsWithLb := list -}}
+{{- range $p := .Values.ports | default list }}
+{{- if eq (include "chart.isGrpcPortItem" (list $p)) "true" }}
+{{- if hasKey $p "lb" }}
+{{- $plb := $p.lb | default dict -}}
+{{- if ne ($plb.enabled | toString) "false" }}
+{{- $grpcPortsWithLb = append $grpcPortsWithLb $p }}
+{{- end }}
+{{- else if eq (include "chart.loadbalancingInternalGrpc" $ctx) "true" }}
+{{- $grpcPortsWithLb = append $grpcPortsWithLb $p }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- $grpcDefault := list -}}
+{{- $grpcWithRoutes := list -}}
+{{- range $p := $grpcPortsWithLb }}
+{{- $plb2 := index $p "lb" | default dict -}}
+{{- $routes := $plb2.routes | default list -}}
+{{- if gt (len $routes) 0 }}
+{{- $grpcWithRoutes = append $grpcWithRoutes $p }}
+{{- else }}
+{{- $grpcDefault = append $grpcDefault $p }}
+{{- end }}
+{{- end }}
+
+{{- $grpcMergeKeys := list -}}
+{{- range $p := $grpcDefault }}
+{{- $grpcMergeKeys = append $grpcMergeKeys (include "chart.lbGrpcHttpRouteMergeKey" (list $ctx $p)) -}}
+{{- end -}}
+{{- $grpcMergeKeys = $grpcMergeKeys | uniq -}}
+
+{{- range $mk := $grpcMergeKeys }}
+{{- $grpPorts := list -}}
+{{- range $p := $grpcDefault }}
+{{- if eq (include "chart.lbGrpcHttpRouteMergeKey" (list $ctx $p)) $mk }}{{- $grpPorts = append $grpPorts $p -}}{{- end -}}
+{{- end -}}
+{{- $p0 := first $grpPorts -}}
+{{- $p0lb := index $p0 "lb" | default dict -}}
+{{- $lis0 := include "chart.lbListenerName" (list $ctx $p0lb true) -}}
+{{- if eq $lis0 "" }}{{- fail "gateway-chart: set ports[].lb.listenerName or loadbalancing.internal.grpc.listenerName when using internal gRPC load balancing" -}}{{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ if eq (len $grpPorts) 1 }}{{ include "chart.grpcRouteNameForPort" (list $ctx $p0) }}{{ else }}{{ include "chart.grpcHttpRouteNameForMergedDefault" (list $ctx $mk) }}{{ end }}
+  namespace: {{ include "chart.namespace" $ctx }}
+  labels:
+    {{- include "chart.labels" $ctx | trim | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ include "chart.lbGatewayParentName" (list $ctx $p0lb) | quote }}
+      namespace: {{ include "chart.lbGatewayParentNamespace" (list $ctx $p0lb) | quote }}
+      sectionName: {{ $lis0 | quote }}
+  hostnames:
+{{- include "chart.lbHostnamesYAML" (list $ctx $p0lb true) }}
+  rules:{{- range $q := $grpPorts }}
+    {{- $qlb := index $q "lb" | default dict }}
+    - matches:
+        - path:
+            type: {{ include "chart.lbPathType" (list $qlb) }}
+            value: {{ include "chart.lbPathValue" (list $qlb) | quote }}
+{{- if $qlb.headers }}
+          headers:
+{{ toYaml $qlb.headers | nindent 12 }}
+{{- end }}
+      backendRefs:
+        - name: {{ include "chart.fullnameGrpc" $ctx }}
+          port: {{ include "chart.servicePortForEntry" (list $ctx $q) | int }}
+{{- end }}
+{{- end }}
+
+{{- range $p := $grpcWithRoutes }}
+{{- $plb2 := index $p "lb" | default dict -}}
+{{- $routes := $plb2.routes | default list -}}
+{{- range $i, $r := $routes }}
+{{- $rn := $r.httpRouteNameSuffix | default "" | toString | trim -}}
+{{- if eq $rn "" }}{{- $rn = printf "p%d-%d" ($p.port | int) $i -}}{{- end }}
+{{- $routeListener := include "chart.lbListenerName" (list $ctx $r true) -}}
+{{- if eq $routeListener "" }}{{- fail "gateway-chart: set routes[].listenerName or loadbalancing.internal.grpc.listenerName" -}}{{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ printf "%s-gr-%s" (include "chart.fullname" $ctx) (include "chart.lbRouteNameSafe" (list $rn)) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "chart.namespace" $ctx }}
+  labels:
+    {{- include "chart.labels" $ctx | trim | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ include "chart.lbGatewayParentName" (list $ctx $r) | quote }}
+      namespace: {{ include "chart.lbGatewayParentNamespace" (list $ctx $r) | quote }}
+      sectionName: {{ $routeListener | quote }}
+  hostnames:
+{{- include "chart.lbHostnamesYAML" (list $ctx $r true) }}
+  rules:
+    - matches:
+        - path:
+            type: {{ include "chart.lbPathType" (list $r) }}
+            value: {{ include "chart.lbPathValue" (list $r) | quote }}
+{{- if $r.headers }}
+          headers:
+{{ toYaml $r.headers | nindent 12 }}
+{{- end }}
+      backendRefs:
+        - name: {{ include "chart.fullnameGrpc" $ctx }}
+          port: {{ include "chart.servicePortForEntry" (list $ctx $p) | int }}
+{{- end }}
+{{- end }}
+{{- end }}

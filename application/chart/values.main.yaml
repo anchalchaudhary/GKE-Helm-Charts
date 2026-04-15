@@ -1,0 +1,283 @@
+# =============================================================================
+# This is the main values file for application-chart.
+# This file is to be used as a base values file for application-chart.
+# All the values in this file are required to be set.
+# Values can be overridden in the values.yaml file.
+# This file can only be edited by the devops team.
+# This file should be the first values file to be used when installing application-chart.
+# =============================================================================
+
+# =============================================================================
+# Metadata to synchronize naming convention across the cluster.
+# Format: myorg-[ENV]-[LoB]-[REGION]-[TYPE]-[COMPONENT NAME / APP NAME]-[N*]
+# ENV: dev, stg, prd, npd
+# LoB: devops, devx, etc.
+# REGION: asia-south1, asia-south2, etc. defined as mum, del
+# TYPE: web, api, wrkr
+# COMPONENT NAME / APP NAME: my-service. my-api, etc.
+# N*: Deployer-task-id - to be applied only on resources that change per task like Deployment.
+# Example: myorg-prod-devops-mum-api-my-service.01
+# =============================================================================
+
+# Naming: myorg-[ENV]-[LoB]-[REGION]-[TYPE]-[COMPONENT/APP]-[N*]
+# N* (deployer.taskId) only for resources that change per task (e.g. Deployment).
+org: myorg
+env: prd # must override during install as per the deployment environment (dev, stg, prd, npd)
+region: mum # mum=asia-south1, del=asia-south2
+componentType: api # web, api, wrkr
+
+# applicationName: App name for resource names and labels (hyphens and underscores are stripped in manifests). Override in values.override.
+applicationName: my-service
+
+# deployer. Organizational labels for grouping (taskId, space, environment, project).
+# gitrepo, lob, pod: Used in labels. Ask devops for the right values.
+deployer.taskId: "01"
+deployer.space: "test-space"
+deployer.environment: "test-environment"
+deployer.project: "test-project"
+gitrepo: "test-gitrepo"
+lob: test-lob
+pod: "test-pod"
+extraLabels: {}
+
+# imageTag: name:tag — tag must match release*-<number> (see values.schema.json pattern).
+imageTag: my-service:release-0
+
+# imagePullPolicy: When to pull the image – IfNotPresent (default), Always, or Never.
+imagePullPolicy: IfNotPresent
+
+# container.command / container.args: Optional lists overriding image ENTRYPOINT / CMD (Kubernetes container command / args). null or omit = use image defaults.
+container.command: null
+container.args: null
+
+# replicas: Fixed replica count. Ignored when scaling.enabled is true.
+replicas: 1
+
+# ports: Container / Service ports. Optional type → name "<type>-<port>" unless name is set (e.g. type http + port 80 → http-80).
+# gRPC: name: grpc or type: grpc. When ports[] is non-empty, exactly one entry must have primary: true (probes & primary service port use it).
+# primary: true = primary port (probes & primary service port use it).
+# protocol: TCP (default) | UDP.
+# type: http (default) | grpc.
+# lb: Gateway API attach for this port. Optional keys:
+#     enabled (set false to skip HTTPRoute for this port only)
+#     listenerName, hostnames, path: { type, value }, headers (HTTPRoute rules)
+#     name, namespace (parent Gateway ref; override loadbalancing.gateway.*)
+#     httpRouteNameSuffix (single default HTTP HTTPRoute name segment; merged HTTP multi-route uses hash suffix)
+#     grpcRouteNameSuffix (single default gRPC HTTPRoute name segment; merged gRPC multi-route uses hash suffix)
+#     routes[] (multiple routes / Gateways for same container port):
+#       each route: listenerName, hostnames, path, headers, name, namespace, httpRouteNameSuffix (HTTP and gRPC)
+# Optional on port row: name (Kubernetes port name; overrides <type>-<port>), protocol (TCP|UDP).
+ports:
+  - port: 80
+    protocol: TCP
+    type: http
+    primary: true
+    # Example of full ports configuration, change as per the requirements.
+    # lb:
+    #   listenerName: http
+    #   hostnames:
+    #     - app.example.com
+    #   path:
+    #     type: PathPrefix
+    #     value: /api
+    #   routes:
+    #     - listenerName: http
+    #       hostnames:
+    #         - app1.example.com
+    #       path:
+    #         type: PathPrefix
+    #         value: /api
+    #     - listenerName: http
+    #       hostnames:
+    #         - app2.example.com
+    #       path:
+    #         type: PathPrefix
+    #         value: /api
+    #       name: internal-alb
+    #       namespace: gateway-system
+
+# cpu, memory: Per-pod resource requests.
+cpu: 500m
+memory: 512Mi
+
+# scaling: Auto-scaling (autoscaling/v2). When enabled, replicas is ignored.
+# Basic (flat): targetCPU, targetMemory – scale on CPU/memory % utilization.
+# Advanced: metrics – full autoscaling/v2 metrics YAML (Resource, Pods, Object, External, ContainerResource).
+#           When non-empty, replaces flat targetCPU/targetMemory.
+# behavior: Optional scaleUp/scaleDown policies (e.g. stabilizationWindowSeconds, policies).
+scaling.enabled: true
+scaling.min: 1
+scaling.max: 10
+scaling.targetCPU: 70
+scaling.targetMemory: null
+scaling.metrics: null   # override with full metrics list for complex scenarios
+scaling.behavior: null # override with scaleUp/scaleDown for tuning
+
+# ==============================================================================
+# PROBES
+# Setting the initial delay, period, timeout and failure threshold for the probes.
+# probe.<kind>.port: Optional override (port name or number). When null, uses primary port (primary: true).
+# probe.<kind>.type: Optional http | grpc. When null, inferred from the matching ports[] row; if none matches and len(ports)==1, from ports[0].
+# Probe handler: grpc → spec.*Probe.grpc (port number); http → httpGet + path (port name or number).
+# probe.<kind>.grpc.service: Optional gRPC health service name (flat key) when using grpc probes.
+# ==============================================================================
+probe.startup.enabled: true
+probe.startup.path: /health
+probe.startup.type: null # Optional http | grpc; infer from port when null
+probe.startup.port: null # Optional; use primary port when null
+probe.startup.grpc.service: "" # gRPC health probe: optional gRPC service name
+probe.startup.initialDelaySeconds: 10
+probe.startup.periodSeconds: 10
+probe.startup.timeoutSeconds: 5
+probe.startup.failureThreshold: 3
+
+probe.liveness.enabled: true
+probe.liveness.path: /health
+probe.liveness.type: null # Optional http | grpc; infer from port when null
+probe.liveness.port: null # Optional; use primary port when null
+probe.liveness.grpc.service: "" # gRPC health probe: optional gRPC service name
+probe.liveness.initialDelaySeconds: 15
+probe.liveness.periodSeconds: 20
+probe.liveness.timeoutSeconds: 5
+probe.liveness.failureThreshold: 3
+
+probe.readiness.enabled: true
+probe.readiness.path: /ready
+probe.readiness.type: null # Optional http | grpc; infer from port when null
+probe.readiness.port: null # Optional; use primary port when null
+probe.readiness.grpc.service: "" # gRPC health probe: optional gRPC service name
+probe.readiness.initialDelaySeconds: 5
+probe.readiness.periodSeconds: 10
+probe.readiness.timeoutSeconds: 5
+probe.readiness.failureThreshold: 3
+
+# ==============================================================================
+# LOAD BALANCING — flat keys (GKE Gateway API + HealthCheckPolicy)
+# When loadbalancing.internal.http.enabled or .grpc.enabled is true: set loadbalancing.gateway.name and
+# loadbalancing.gateway.namespace (non-empty), unless every ports[] item has lb with name+namespace, or lb.routes[]
+# with name+namespace on each route (see values.schema.json).
+# loadbalancing.gateway.namespace: null → Helm release namespace when global Gateway name is set (omit only with global name).
+# HealthCheckPolicy + HTTPRoute: HTTP attach when loadbalancing.internal.http.enabled; gRPC attach when grpc is true (HTTPRoute on GKE).
+# ports[].lb still defines route rules (listenerName, hostnames, path, …) when routes are rendered.
+# If ports[].lb.hostnames (or routes[].hostnames) is omitted or empty, HTTPRoute spec.hostnames
+# use loadbalancing.internal.http.hostname + extrahostsnames (HTTP) or .grpc.* (gRPC) respectively.
+# If ports[].lb.listenerName is omitted, use internal.http.listenerName or .grpc.listenerName for sectionName
+# (flat keys or nested .Values.loadbalancing.internal.*.listenerName).
+# If ports[].lb is omitted entirely but internal HTTP/gRPC LB is on, the chart still attaches that port using
+# global listener/host/path defaults and loadbalancing.gateway.name.
+# Optional ports[].lb.name / ports[].lb.namespace set the parent Gateway for that route (default: loadbalancing.gateway.*); same keys work on lb.routes[] entries.
+# ==============================================================================
+loadbalancing.gateway.name: "" # must be set when loadbalancing.internal.http.enabled or loadbalancing.internal.grpc.enabled is true
+loadbalancing.gateway.namespace: null # null → Helm release namespace
+
+loadbalancing.internal.http.enabled: false
+loadbalancing.internal.http.hostname: null
+loadbalancing.internal.http.listenerName: http
+loadbalancing.internal.http.extrahostsnames: []
+loadbalancing.internal.http.healthCheck.checkIntervalSec: 5
+loadbalancing.internal.http.healthCheck.timeoutSec: 5
+loadbalancing.internal.http.healthCheck.healthyThreshold: 1
+loadbalancing.internal.http.healthCheck.unhealthyThreshold: 3
+loadbalancing.internal.http.healthCheck.port: null
+# healthCheck.path: non-empty string required in overrides when internal HTTP LB is on and an HTTP HealthCheckPolicy is emitted (no default; not inferred from probe paths).
+loadbalancing.internal.http.healthCheck.path: null
+
+loadbalancing.internal.grpc.enabled: false
+# Fallback for gRPC HTTPRoute spec.hostnames when ports[].lb.hostnames is omitted or empty (see note above).
+loadbalancing.internal.grpc.hostname: null
+loadbalancing.internal.grpc.listenerName: grpc
+loadbalancing.internal.grpc.extrahostsnames: []
+loadbalancing.internal.grpc.healthCheck.checkIntervalSec: null
+loadbalancing.internal.grpc.healthCheck.timeoutSec: null
+loadbalancing.internal.grpc.healthCheck.healthyThreshold: null
+loadbalancing.internal.grpc.healthCheck.unhealthyThreshold: null
+loadbalancing.internal.grpc.healthCheck.port: null
+# grpcServiceName: optional; empty/null = overall server health (gRPC health protocol)
+loadbalancing.internal.grpc.healthCheck.grpcServiceName: null
+
+# ==============================================================================
+# SERVICE
+# Services are created only when ports[] has at least one entry (HTTP vs gRPC split unchanged). No ports[] → no Service resources; container port list is omitted.
+# Duplicate ports[] rows that produce the same Kubernetes port name (chart.portItemName) appear once on the Service and Pod (e.g. same container port on multiple Gateways).
+# Non-gRPC ports → Service name <fullname>-http; gRPC ports → <fullname>-grpc (only if any port is gRPC).
+# service.type: ClusterIP (default) | NodePort | LoadBalancer | ExternalName
+# service.port: Optional in overlays — default listening port when a ports[] row omits `port`, and for chart.port when ports[] is empty (e.g. probes). If unset everywhere, templates use 80.
+# service.targetPort: Optional Service targetPort override (name or number); null = chart default.
+# service.nodePort: NodePort applies to the first port of the HTTP Service, or the gRPC Service if gRPC-only.
+# service.annotations: Applied to all Services created by this chart.
+# ==============================================================================
+service.type: ClusterIP
+service.nodePort: null
+service.annotations: {}
+
+# =============================================================================
+# POD METADATA
+# =============================================================================
+# podSpec: Annotations, labels, securityContext for the Pod (flat keys). Pass when needed.
+# (pod is the organizational label; use podSpec for pod-level k8s config.)
+podSpec.annotations: {}
+podSpec.labels: {}
+podSpec.securityContext: null
+
+# securityContext: Container restrictions (allowPrivilegeEscalation, readOnlyRootFilesystem, capabilities).
+# Pass when needed; omit for no container securityContext.
+securityContext: null
+
+# =============================================================================
+# ENV VARS & FILES
+# =============================================================================
+# commonEnv: Shared env vars (from devops). appEnv: App-specific env vars. Override in values.override.
+# volumes, volumeMounts: Mount config files or secrets. extraVolumes, extraVolumeMounts: Additional mounts.
+commonEnv:
+  - name: GCP_REGION
+    value: "asia-south1"
+appEnv: []
+volumes: []
+volumeMounts: []
+extraVolumes: []
+extraVolumeMounts: []
+
+# =============================================================================
+# POD DISRUPTION BUDGET
+# =============================================================================
+# When enabled, creates a PDB to limit voluntary disruptions during node drains etc.
+# Use minAvailable (int or percentage, e.g. 1 or "50%") or maxUnavailable (int or percentage).
+# Only one of minAvailable or maxUnavailable should be set.
+pdb.enabled: false
+pdb.minAvailable: null   # e.g. 1 or "50%"
+pdb.maxUnavailable: null # e.g. 0 or "25%"
+
+# =============================================================================
+# SCHEDULING (advanced)
+# =============================================================================
+# Pass nodeSelector, affinity, tolerations, topologySpreadConstraints when needed (flat keys).
+# =============================================================================
+scheduling.nodeSelector: {}
+scheduling.affinity: {}
+scheduling.tolerations: []
+scheduling.topologySpreadConstraints: null
+
+# =============================================================================
+# SERVICE ACCOUNT
+# =============================================================================
+# create: true = create ServiceAccount; false = use existing (set name).
+# gcpServiceAccount: For GKE Workload Identity – GCP service account email.
+serviceAccount.create: true
+serviceAccount.name: null # Only used when create is false
+serviceAccount.annotations: {}
+serviceAccount.gcpServiceAccount: null
+
+# =============================================================================
+# VALIDATOR (optional post-install / post-upgrade hook Job)
+# =============================================================================
+# When enabled, runs a Job that kubectl-gets the chart Deployment, HTTPRoutes,
+# Services, Endpoints, and HealthCheckPolicies (networking.gke.io). Grant an SA
+# get/list/watch on those resources (and wait on HealthCheckPolicy status) in this
+# namespace (set validator.serviceAccountName) or bind a Role to the namespace default SA.
+validator.enabled: false
+validator.serviceAccountName: null
+# Post-hook retries: total window (seconds) and sleep between attempts for Deployment readiness and HTTPRoute status.
+validator.deployReadyTimeoutSeconds: 300
+validator.deployReadyIntervalSeconds: 5
+validator.httprouteStatusTimeoutSeconds: 300
+validator.httprouteStatusIntervalSeconds: 5

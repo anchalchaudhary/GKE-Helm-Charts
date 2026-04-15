@@ -1,0 +1,82 @@
+{{- include "chart.validatePortsPrimary" . }}
+{{- $ports := .Values.ports | default list }}
+{{- if gt (len $ports) 0 }}
+{{- $svcPort := index .Values "service.port" }}
+{{- $nodePort := index .Values "service.nodePort" }}
+{{- $svcType := (index .Values "service.type") | default "ClusterIP" | quote }}
+{{- $httpPorts := list }}
+{{- $grpcPorts := list }}
+{{- range $ports }}
+{{- if eq (include "chart.isGrpcPortItem" (list .)) "true" }}
+{{- $grpcPorts = append $grpcPorts . }}
+{{- else }}
+{{- $httpPorts = append $httpPorts . }}
+{{- end }}
+{{- end }}
+{{- if gt (len $httpPorts) 0 }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "chart.fullnameHttp" . }}
+  namespace: {{ include "chart.namespace" . }}
+  labels:
+    {{- include "chart.labels" . | trim | nindent 4 }}
+  {{- with (index .Values "service.annotations") }}
+  annotations:
+    {{- toYaml . | trim | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $svcType }}
+  ports:
+    {{- $httpNodePortDone := false }}
+    {{- range $i, $p := $httpPorts }}
+    {{- if ne (include "chart.portItemIsEarlierDuplicate" (list $httpPorts $i)) "true" }}
+    {{- $pn := include "chart.portItemName" (list $p) }}
+    - port: {{ $p.port | default $svcPort | default 80 }}
+      targetPort: {{ $pn }}
+      protocol: {{ $p.protocol | default "TCP" }}
+      name: {{ $pn }}
+      {{- if and (eq (index $.Values "service.type") "NodePort") $nodePort (not $httpNodePortDone) }}
+      nodePort: {{ $nodePort }}
+      {{- $httpNodePortDone = true -}}
+      {{- end }}
+    {{- end }}
+    {{- end }}
+  selector:
+    {{- include "chart.serviceSelectorLabels" . | trim | nindent 4 }}
+{{- end }}
+{{- if gt (len $grpcPorts) 0 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "chart.fullnameGrpc" . }}
+  namespace: {{ include "chart.namespace" . }}
+  labels:
+    {{- include "chart.labels" . | trim | nindent 4 }}
+  {{- with (index .Values "service.annotations") }}
+  annotations:
+    {{- toYaml . | trim | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $svcType }}
+  ports:
+    {{- $grpcNodePortDone := false }}
+    {{- range $i, $p := $grpcPorts }}
+    {{- if ne (include "chart.portItemIsEarlierDuplicate" (list $grpcPorts $i)) "true" }}
+    {{- $pn := include "chart.portItemName" (list $p) }}
+    - port: {{ $p.port | default $svcPort | default 80 }}
+      targetPort: {{ $pn }}
+      protocol: {{ $p.protocol | default "TCP" }}
+      name: {{ $pn }}
+      appProtocol: kubernetes.io/h2c
+      {{- if and (eq (index $.Values "service.type") "NodePort") $nodePort (eq (len $httpPorts) 0) (not $grpcNodePortDone) }}
+      nodePort: {{ $nodePort }}
+      {{- $grpcNodePortDone = true -}}
+      {{- end }}
+    {{- end }}
+    {{- end }}
+  selector:
+    {{- include "chart.serviceSelectorLabels" . | trim | nindent 4 }}
+{{- end }}
+{{- end }}

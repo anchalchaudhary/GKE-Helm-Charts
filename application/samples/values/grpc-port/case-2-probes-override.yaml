@@ -1,0 +1,15 @@
+# Case 2: gRPC only workload: one Service (fullname-grpc), no HTTP Service
+# Probes use port 50052 (override). With a single ports[] entry, probe.*.type null → gRPC is inferred from ports[0].
+
+ports:
+  - port: 50051
+    protocol: TCP
+    type: grpc
+    primary: true
+
+# probe.startup.port: 50052
+# probe.startup.grpc.service: "myservice.startup"
+# probe.liveness.port: 50052
+probe.liveness.grpc.service: "myservice.liveness"
+probe.readiness.port: 50052
+probe.readiness.grpc.service: "myservice.readiness"

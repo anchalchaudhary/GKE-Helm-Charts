@@ -1,0 +1,15 @@
+apiVersion: v2
+name: application-chart
+description: Helm chart for HTTP/gRPC workloads on Kubernetes — Deployment, Service, HPA, probes, scheduling, and optional GKE Gateway (HTTPRoute for HTTP and gRPC attach, HealthCheckPolicy). Use Helm 3 or 4.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+icon: https://raw.githubusercontent.com/kubernetes/kubernetes/master/logo/logo-with-background.svg
+keywords:
+  - gke
+  - kubernetes
+  - http
+  - grpc
+maintainers:
+  - name: DevOps
+    email: devops@makemytrip.com

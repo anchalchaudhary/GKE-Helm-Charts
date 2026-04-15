@@ -1,0 +1,88 @@
+# Sample app values for application-chart (workload: Deployment, Service, HPA, etc.)
+# Use with chart/values.main.yaml:
+#   helm template myapp chart -f chart/values.main.yaml -f samples/values/values.sample.yaml
+
+# Optional overlays: samples/values/misc/case-2-scaling.yaml, case-3-scheduling.yaml, case-1-pod-security.yaml.
+# No Service (ports: []): samples/values/misc/case-4-no-ports.yaml — must be the LAST -f so it wins over `ports` here.
+# For non-default probe ports, set flat keys probe.startup.port, probe.liveness.port, probe.readiness.port in your overlay.
+
+# -----------------------------------------------------------------------------
+# Application
+# -----------------------------------------------------------------------------
+applicationName: "my-service"
+
+deployer.taskId: "22"
+deployer.space: "devops-myorg"
+deployer.environment: "gke"
+deployer.project: "My-Project"
+gitrepo: "My-Project"
+lob: "mylob"
+pod: "devx"
+
+# -----------------------------------------------------------------------------
+# Image
+# -----------------------------------------------------------------------------
+imageTag: "my-service:release-1"
+
+# -----------------------------------------------------------------------------
+# Replicas & scaling
+# -----------------------------------------------------------------------------
+replicas: 1
+# Per-port name: set name, or type → automatic name "<type>-<port>" (e.g. http-8000, grpc-50051).
+ports:
+  - port: 8000
+    protocol: TCP
+    type: http
+    primary: true
+  - port: 50051
+    protocol: TCP
+    type: grpc
+
+cpu: 500m
+memory: 512Mi
+
+scaling.enabled: true
+scaling.min: 1
+scaling.max: 10
+scaling.targetCPU: 70
+scaling.targetMemory: null
+
+# -----------------------------------------------------------------------------
+# Probes (only enabled and path; timing from values.main.yaml)
+# -----------------------------------------------------------------------------
+probe.startup.enabled: true
+probe.startup.path: /
+
+probe.liveness.enabled: true
+probe.liveness.path: /
+
+probe.readiness.enabled: true
+probe.readiness.path: /
+
+# -----------------------------------------------------------------------------
+# Environment (appEnv, volumes, volumeMounts - override from values.main if needed)
+# -----------------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------
+# Scheduling (values only - pass when needed)
+# Use samples/values/misc/values-case-3-scheduling.yaml for nodeSelector, affinity, tolerations, topologySpreadConstraints.
+# -----------------------------------------------------------------------------
+# scheduling:
+#   nodeSelector:
+#     disktype: ssd
+#   affinity: {}
+#   tolerations: []
+#   topologySpreadConstraints: []
+
+# -----------------------------------------------------------------------------
+# Pod and container security (values only - pass when needed)
+# Use samples/values/misc/values-case-1-pod-security.yaml for podSpec.securityContext and securityContext.
+# -----------------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------
+# Service account
+# -----------------------------------------------------------------------------
+serviceAccount.create: true
+serviceAccount.name: null
+serviceAccount.annotations: {"test": "test1"}
+serviceAccount.gcpServiceAccount: "test"

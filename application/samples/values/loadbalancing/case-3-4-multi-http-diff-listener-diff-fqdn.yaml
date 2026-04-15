@@ -1,0 +1,20 @@
+# Case 4: 2 HTTP ports, different listener & FQDN — 2 HTTPRoute.
+# Merge after values.main.yaml + your app base (e.g. values.sample.yaml).
+loadbalancing.internal.http.enabled: true
+loadbalancing.gateway.name: my-gateway
+loadbalancing.gateway.namespace: gateway-system
+loadbalancing.internal.http.healthCheck.path: /ready
+ports:
+  - port: 8000
+    type: http
+    lb:
+      listenerName: http
+      hostnames:
+        - app1.example.com
+    primary: true
+  - port: 8001
+    type: http
+    lb:
+      listenerName: https
+      hostnames:
+        - app2.example.com

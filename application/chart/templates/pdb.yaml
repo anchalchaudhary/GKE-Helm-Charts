@@ -1,0 +1,21 @@
+{{- $pdb := index .Values "pdb" | default dict }}
+{{- if or (index $pdb "enabled") (index .Values "pdb.enabled") }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "chart.fullnameWithTask" . }}
+  namespace: {{ include "chart.namespace" . }}
+  labels:
+    {{- include "chart.labels" . | trim | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "chart.deploymentSelectorLabels" . | trim | nindent 6 }}
+  {{- $minAvailable := index $pdb "minAvailable" | default (index .Values "pdb.minAvailable") }}
+  {{- $maxUnavailable := index $pdb "maxUnavailable" | default (index .Values "pdb.maxUnavailable") }}
+  {{- if $maxUnavailable }}
+  maxUnavailable: {{ $maxUnavailable }}
+  {{- else }}
+  minAvailable: {{ $minAvailable | default 1 }}
+  {{- end }}
+{{- end }}

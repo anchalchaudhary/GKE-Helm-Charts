@@ -1,0 +1,117 @@
+{{- include "chart.validatePortsPrimary" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "chart.fullnameWithTask" . }}
+  namespace: {{ include "chart.namespace" . }}
+  labels:
+    {{- include "chart.labels" . | trim | nindent 4 }}
+spec:
+  {{- if not (include "chart.scalingEnabled" .) }}
+  replicas: {{ .Values.replicas | default 1 }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "chart.deploymentSelectorLabels" . | trim | nindent 6 }}
+  template:
+    metadata:
+      {{- with (index .Values "podSpec.annotations") }}
+      annotations:
+        {{- toYaml . | trim | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "chart.labels" . | trim | nindent 8 }}
+        {{- with (index .Values "podSpec.labels") }}
+        {{- toYaml . | trim | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "chart.serviceAccountName" . }}
+      {{- $podSecCtx := index .Values "podSpec.securityContext" | default (index (index .Values "podSpec" | default dict) "securityContext") }}
+      {{- with $podSecCtx }}
+      securityContext:
+        {{- toYaml . | trim | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ include "chart.applicationName" . }}
+          image: {{ .Values.imageTag | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy | quote }}
+          {{- $ctrCmd := index .Values "container.command" | default list }}
+          {{- if gt (len $ctrCmd) 0 }}
+          command:
+            {{- toYaml $ctrCmd | nindent 12 }}
+          {{- end }}
+          {{- $ctrArgs := index .Values "container.args" | default list }}
+          {{- if gt (len $ctrArgs) 0 }}
+          args:
+            {{- toYaml $ctrArgs | nindent 12 }}
+          {{- end }}
+          {{- $ports := .Values.ports | default list }}
+          {{- $svcPort := index .Values "service.port" }}
+          {{- if gt (len $ports) 0 }}
+          ports:
+            {{- range $i, $p := $ports }}
+            {{- if ne (include "chart.portItemIsEarlierDuplicate" (list $ports $i)) "true" }}
+            - name: {{ include "chart.portItemName" (list $p) }}
+              containerPort: {{ $p.port | default $svcPort | default 80 }}
+              protocol: {{ $p.protocol | default "TCP" }}
+            {{- end }}
+            {{- end }}
+          {{- end }}
+          {{- $startupEnabled := index .Values "probe.startup.enabled" }}
+          {{- if $startupEnabled }}
+          startupProbe:
+            {{- include "chart.startupProbe" . | trim | nindent 12 }}
+          {{- end }}
+          {{- $livenessEnabled := index .Values "probe.liveness.enabled" }}
+          {{- if $livenessEnabled }}
+          livenessProbe:
+            {{- include "chart.livenessProbe" . | trim | nindent 12 }}
+          {{- end }}
+          {{- $readinessEnabled := index .Values "probe.readiness.enabled" }}
+          {{- if $readinessEnabled }}
+          readinessProbe:
+            {{- include "chart.readinessProbe" . | trim | nindent 12 }}
+          {{- end }}
+          resources:
+            requests:
+              {{- include "chart.resources" . | trim | nindent 14 }}
+            limits:
+              {{- include "chart.resources" . | trim | nindent 14 }}
+          {{- with (index .Values "securityContext") }}
+          securityContext:
+            {{- toYaml . | trim | nindent 12 }}
+          {{- end }}
+          {{- $commonEnv := .Values.commonEnv | default list }}
+          {{- $appEnv := .Values.appEnv | default list }}
+          {{- $env := concat $commonEnv $appEnv }}
+          {{- if $env }}
+          env:
+            {{- toYaml $env | trim | nindent 12 }}
+          {{- end }}
+          {{- $volumeMounts := concat (.Values.volumeMounts | default list) (.Values.extraVolumeMounts | default list) }}
+          {{- if $volumeMounts }}
+          volumeMounts:
+            {{- toYaml $volumeMounts | trim | nindent 12 }}
+          {{- end }}
+      {{- $volumes := concat (.Values.volumes | default list) (.Values.extraVolumes | default list) }}
+      {{- if $volumes }}
+      volumes:
+        {{- toYaml $volumes | trim | nindent 8 }}
+      {{- end }}
+      {{- /* Scheduling: flat keys scheduling.nodeSelector, scheduling.affinity, etc. */ -}}
+      {{- with (index .Values "scheduling.nodeSelector") }}
+      nodeSelector:
+        {{- toYaml . | trim | nindent 8 }}
+      {{- end }}
+      {{- with (index .Values "scheduling.affinity") }}
+      affinity:
+        {{- toYaml . | trim | nindent 8 }}
+      {{- end }}
+      {{- with (index .Values "scheduling.tolerations") }}
+      tolerations:
+        {{- toYaml . | trim | nindent 8 }}
+      {{- end }}
+      {{- with (index .Values "scheduling.topologySpreadConstraints") }}
+      topologySpreadConstraints:
+        {{- toYaml . | trim | nindent 8 }}
+      {{- end }}

@@ -1,0 +1,12 @@
+# Case 1: HTTP only workload: one Service (fullname-http), no gRPC Service
+
+# Probes will use the primary port (http-80) with default values from values.main.yaml
+
+ports:
+  - port: 80
+    protocol: TCP
+    type: http
+    primary: true
+  - port: 8080
+    protocol: TCP
+    type: http

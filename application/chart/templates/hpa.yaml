@@ -1,0 +1,51 @@
+{{- if include "chart.scalingEnabled" . }}
+{{- $scaling := .Values.scaling | default dict }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "chart.fullnameWithTask" . }}
+  namespace: {{ include "chart.namespace" . }}
+  labels:
+    {{- include "chart.labels" . | trim | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "chart.fullnameWithTask" . }}
+  minReplicas: {{ (index $scaling "min") | default (index .Values "scaling.min") | default 1 }}
+  maxReplicas: {{ (index $scaling "max") | default (index .Values "scaling.max") | default 10 }}
+  {{- /* Metrics: use scaling.metrics (full autoscaling/v2 YAML) when non-empty; else build from flat targetCPU/targetMemory */ -}}
+  {{- $customMetrics := index $scaling "metrics" | default (index .Values "scaling.metrics") }}
+  {{- $useCustomMetrics := and $customMetrics (gt (len $customMetrics) 0) }}
+  {{- if $useCustomMetrics }}
+  metrics:
+    {{- toYaml $customMetrics | nindent 4 }}
+  {{- else }}
+  metrics:
+    {{- $targetCPU := index $scaling "targetCPU" | default (index .Values "scaling.targetCPU") }}
+    {{- $targetMemory := index $scaling "targetMemory" | default (index .Values "scaling.targetMemory") }}
+    {{- $emitCPU := or $targetCPU (not $targetMemory) }}
+    {{- if $emitCPU }}
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $targetCPU | default 70 }}
+    {{- end }}
+    {{- if $targetMemory }}
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: {{ $targetMemory }}
+    {{- end }}
+  {{- end }}
+  {{- /* Behavior: scaleUp/scaleDown policies. Pass scaling.behavior when needed. */ -}}
+  {{- $behavior := index $scaling "behavior" | default (index .Values "scaling.behavior") }}
+  {{- with $behavior }}
+  behavior:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}

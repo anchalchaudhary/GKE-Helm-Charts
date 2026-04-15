@@ -1,0 +1,29 @@
+# Case 5: All internal load balancing toggles are on, but lb is not passed in ports[]
+loadbalancing.internal.http.enabled: true
+loadbalancing.internal.grpc.enabled: true
+loadbalancing.internal.http.healthCheck.path: /ready
+ports:
+  - port: 8000
+    type: http
+    primary: true
+    lb:
+      listenerName: http
+      hostnames:
+        - app.example.com
+      path:
+        type: PathPrefix
+        value: /api
+      name: internal-alb
+      namespace: gateway-system      
+  - port: 50051
+    type: grpc
+    lb:
+      routes:
+        - listenerName: grpc
+          hostnames:
+            - app.example.com
+          path:
+            type: PathPrefix
+            value: /api
+          name: grpc-alb
+          namespace: gateway-system

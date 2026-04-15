@@ -1,0 +1,30 @@
+# Case 3-5: Same container port on two Gateways (ALBs) without duplicating `ports[]`.
+# Use `lb.routes`: each list item is its own HTTPRoute; optional `name` / `namespace` override
+# `loadbalancing.gateway.*` for that route's parentRefs. Names default to `p<port>-<idx>` (e.g. hr-p8000-0).
+# Merge after values.main.yaml + your app base (e.g. values.sample.yaml).
+loadbalancing.internal.http.enabled: true
+loadbalancing.gateway.name: my-gateway
+loadbalancing.gateway.namespace: gateway-system
+loadbalancing.internal.http.healthCheck.path: /ready
+ports:
+  - port: 8000
+    type: http
+    lb:
+      routes:
+        - listenerName: http
+          hostnames:
+            - app1.example.com
+        - listenerName: http
+          hostnames:
+            - app2.example.com
+          name: internal-alb
+          namespace: gateway-system
+    primary: true
+  - port: 8001
+    type: http
+    lb:
+      listenerName: https
+      hostnames:
+        - app2.example.com
+      name: internal-alb
+      namespace: gateway-system

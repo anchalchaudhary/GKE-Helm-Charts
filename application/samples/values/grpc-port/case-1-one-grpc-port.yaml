@@ -1,0 +1,9 @@
+# Case 1: gRPC only workload: one Service (fullname-grpc), no HTTP Service
+
+# Probes will use the primary port (grpc-50051) with default values from values.main.yaml
+
+ports:
+  - port: 50051
+    protocol: TCP
+    type: grpc
+    primary: true

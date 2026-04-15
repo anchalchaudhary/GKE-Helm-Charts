@@ -1,0 +1,16 @@
+# Case 1: HTTP only workload: one Service (fullname-http), no gRPC Service
+
+# Probes will use override ports
+
+ports:
+  - port: 80
+    protocol: TCP
+    type: http
+    primary: true
+
+probe.startup.port: 8080
+probe.startup.path: /startup
+probe.liveness.port: 8080
+probe.liveness.path: /liveness
+probe.readiness.port: 8080
+probe.readiness.path: /readiness

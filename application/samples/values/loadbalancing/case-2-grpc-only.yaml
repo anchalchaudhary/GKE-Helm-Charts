@@ -1,0 +1,17 @@
+# gRPC only — merge after values.main + app base (e.g. values.sample.yaml).
+# Merge after values.main.yaml + your app base (e.g. values.sample.yaml).
+loadbalancing.internal.http.enabled: false
+loadbalancing.internal.grpc.enabled: true
+loadbalancing.gateway.name: my-gateway
+loadbalancing.gateway.namespace: gateway-system
+loadbalancing.internal.grpc.hostname: grpc.example.com
+loadbalancing.internal.grpc.extrahostsnames: [grpc2.example.com, grpc3.example.com]
+ports:
+  - port: 50051
+    type: grpc
+    primary: true
+    lb:
+      listenerName: grpc
+      hostnames:
+        - grpc.example.com
+        - grpc2.example.com
